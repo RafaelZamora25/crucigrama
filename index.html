@@ -60,6 +60,8 @@ details{margin-top:22px;border-top:1px solid var(--mute);padding-top:10px}
 summary{cursor:pointer;font-weight:600;min-height:32px}
 textarea{width:100%;min-height:200px;font:13px/1.4 ui-monospace,Consolas,monospace;padding:8px;border:1.5px solid var(--rule);border-radius:6px;background:var(--paper)}
 .empty{color:var(--mute);margin-top:30px}
+.steps{padding-left:1.3em;margin:0 0 12px}.steps li{margin:0 0 10px}
+.solbox{margin-top:12px;padding:12px;border:1.5px solid var(--rule);border-radius:8px;max-width:640px}
 @media(max-width:900px){.play{grid-template-columns:minmax(0,1fr)}.bar{position:sticky;top:0;z-index:2}.clues ol{max-height:none}}
 @media(max-width:600px){.clues{grid-template-columns:minmax(0,1fr)}header h1{font-size:19px}}
 </style>
@@ -73,20 +75,23 @@ textarea{width:100%;min-height:200px;font:13px/1.4 ui-monospace,Consolas,monospa
 <main>
   <section id="vNew" class="new" hidden>
     <h2 class="title">Nuevo crucigrama</h2>
-    <p class="meta">Sube una o varias capturas (crucigrama, pistas y, si aparece, la caja de soluciones). Claude transcribe la cuadrícula y las pistas.</p>
+    <ol class="steps">
+      <li><b>Copia las instrucciones.</b> <span class="row" style="display:inline-flex;margin:6px 0"><label for="which">Crucigrama:</label><input id="which" type="text" value="Crucifamoso"><button id="bcopy" class="pri">Copiar instrucciones</button></span><span class="status" id="cst"></span></li>
+      <li><b>En la app de Claude,</b> abre un chat nuevo, pega las instrucciones y adjunta las capturas (cuadrícula, pistas y, si aparece, la caja de soluciones). Envía.</li>
+      <li><b>Copia la respuesta completa de Claude</b> y pégala aquí:</li>
+    </ol>
+    <textarea id="paste" placeholder="Pega aquí la respuesta de Claude…" style="min-height:140px"></textarea>
+    <div class="row"><button id="bpaste" class="pri">Crear crucigrama</button><button id="bcancel">Cancelar</button></div>
+    <div class="status" id="st"></div>
+    <details><summary>Opcional: leer las imágenes aquí mismo con una clave API (de pago)</summary>
     <label class="drop" id="drop" tabindex="0">Arrastra las imágenes aquí o toca para elegirlas<input id="fi" type="file" accept="image/*" multiple hidden></label>
     <div class="thumbs" id="th"></div>
-    <div class="row"><label for="which">¿Cuál crucigrama?</label><input id="which" type="text" value="Crucifamoso"></div>
-    <div class="row"><button id="bgo" class="pri" disabled>Crear crucigrama</button><button id="bcancel">Cancelar</button></div>
-    <div class="status" id="st"></div>
-    <details id="keybox"><summary>Clave API</summary>
+    <div class="row"><button id="bgo" disabled>Leer con la API</button></div>
+    </details>
+    <details id="keybox"><summary>Clave API (opcional)</summary>
       <p class="meta">La lectura de imágenes usa tu propia clave de la API de Anthropic (console.anthropic.com → API keys). Se guarda solo en este navegador y se envía únicamente a api.anthropic.com. Costo aproximado: unos centavos por crucigrama.</p>
       <div class="row"><input id="key" type="password" autocomplete="off" placeholder="sk-ant-…" style="flex:1;min-height:44px;padding:6px 10px;border:1.5px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink);font-size:16px"><button id="bkey">Guardar</button><button id="bkeydel">Borrar</button></div>
       <div class="status" id="keyst"></div>
-    </details>
-    <details><summary>Pegar JSON a mano</summary>
-      <p class="meta">Formato: {"title","grid":[filas con # y .],"across":[{"n","clue"}],"down":[...],"solution":[filas con letras y #]}</p>
-      <textarea id="paste"></textarea><div class="row"><button id="bpaste">Importar</button></div>
     </details>
   </section>
   <section id="vPlay" hidden>
@@ -99,12 +104,18 @@ textarea{width:100%;min-height:200px;font:13px/1.4 ui-monospace,Consolas,monospa
         <p class="note" id="note" hidden></p>
         <div class="tools">
           <button id="bsol">Mostrar solución</button>
-          <button id="baddsol">Añadir solución desde imagen</button>
+          <button id="baddsol">Añadir solución</button>
           <button id="bclear">Borrar todo</button>
           <button id="bdel">Eliminar</button>
           <input id="fsol" type="file" accept="image/*" multiple hidden>
         </div>
         <div class="status" id="st2"></div>
+        <div id="soldet" class="solbox" hidden>
+          <p class="meta" style="margin:0 0 8px">1. Copia las instrucciones. 2. En la app de Claude, pégalas y adjunta la captura de «Soluciones». 3. Pega aquí la respuesta.</p>
+          <div class="row"><button id="bcopysol" class="pri">Copiar instrucciones</button><button id="bsolimg" hidden>Leer imagen con la API</button></div>
+          <textarea id="solpaste" placeholder="Pega aquí la respuesta de Claude…" style="min-height:90px"></textarea>
+          <div class="row"><button id="bsolsave" class="pri">Guardar solución</button></div>
+        </div>
       </div>
       <div class="clues">
         <div><h3>Horizontales</h3><ol id="ca"></ol></div>
@@ -182,7 +193,7 @@ function open(id){
   $('#pm').textContent=P.R+'×'+P.C+' · '+P.across.length+' horizontales, '+P.down.length+' verticales'+(P.solution?' · con solución':' · sin solución todavía');
   $('#note').hidden=!P.note;$('#note').textContent=P.note;
   $('#bsol').disabled=!P.solution;$('#bsol').textContent='Mostrar solución';
-  $('#st2').textContent='';
+  $('#st2').textContent='';$('#soldet').hidden=true;
   const g=$('#g');g.style.setProperty('--c',P.C);g.innerHTML='';
   for(let r=0;r<P.R;r++)for(let c=0;c<P.C;c++){const d=document.createElement('div');
     d.className='cell'+(white(r,c)?'':' b');d.dataset.r=r;d.dataset.c=c;
@@ -307,7 +318,16 @@ $('#bgo').onclick=async()=>{const st=$('#st');$('#bgo').disabled=true;st.classNa
   catch(err){st.className='status err';st.textContent=err.code==='not_granted'?'Permiso denegado para usar Claude.':(err.message||String(err));}
   finally{$('#bgo').disabled=!files.length;}};
 $('#bpaste').onclick=()=>{try{addPuzzle(parseJSON($('#paste').value));$('#paste').value='';}catch(err){$('#st').className='status err';$('#st').textContent='JSON inválido: '+err.message;}};
-$('#baddsol').onclick=()=>$('#fsol').click();
+async function copyText(t,el){let ok=false;try{await navigator.clipboard.writeText(t);ok=true;}catch(e){}
+  if(!ok){const ta=document.createElement('textarea');ta.value=t;document.body.append(ta);ta.select();try{ok=document.execCommand('copy');}catch(e){}ta.remove();}
+  el.className='status'+(ok?'':' err');el.textContent=ok?'Copiado. Ahora pégalo en la app de Claude junto con las capturas.':'No se pudo copiar automáticamente.';}
+$('#bcopy').onclick=()=>copyText(PROMPT($('#which').value.trim()),$('#cst'));
+$('#baddsol').onclick=()=>{const b=$('#soldet');b.hidden=!b.hidden;$('#bsolimg').hidden=!getKey();if(!b.hidden)b.scrollIntoView({block:'nearest'});};
+$('#bcopysol').onclick=()=>copyText(SOLPROMPT(P),$('#st2'));
+$('#bsolimg').onclick=()=>$('#fsol').click();
+$('#bsolsave').onclick=()=>{const st=$('#st2');try{const o=parseJSON($('#solpaste').value);if(!Array.isArray(o.solution))throw new Error('La respuesta no trae una solución.');
+  const keep=P,raw=store.p.find(x=>x.id===keep.id);raw.solution=o.solution.map(r=>String(r).toUpperCase());save();open(keep.id);$('#solpaste').value='';$('#st2').textContent='Solución añadida.';}
+  catch(err){st.className='status err';st.textContent='No se pudo leer: '+err.message;}};
 $('#fsol').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;const st=$('#st2');st.className='status';st.textContent='Buscando la solución…';
   try{const o=await ask(SOLPROMPT(P),fs,st);if(!o.solution)throw new Error('No se encontró una solución que coincida.');
     const keep=P,raw=store.p.find(x=>x.id===keep.id);raw.solution=o.solution.map(r=>String(r).toUpperCase());save();open(keep.id);$('#st2').textContent='Solución añadida.';}
