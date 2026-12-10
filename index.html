@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>Crucigrama del periódico</title>
+<meta name="claude:search" content="A personal crossword player: upload screenshots of a newspaper page and Claude transcribes the grid and Spanish clues into a playable crossword. Type in the grid, follow highlighted clues, and reveal the solution when finished. Puzzles are kept in a small library in this browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Archivo+Narrow:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet, practical, a newspaper puzzle page you can type into.
+   IDEA: the printed crossword box: black rules, numbered cells, two clue columns.
+   PICTURE: the grid itself, large, at the top.
+   COLOUR and TYPE: newsprint white, ink black, highlighter yellow for the word, blue for the cursor; Archivo + Archivo Narrow.
+   LAYOUT: bar with library + new; grid left, clues right; stacks below 900px with the current clue pinned above the grid. */
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#121212);--paper:light-dark(#fff,#1c1c1c);--ink:light-dark(#111,#eee);--mute:light-dark(#666,#9a9a9a);--rule:light-dark(#111,#cfcfcf);--blk:light-dark(#111,#000);--hl:light-dark(#ffe45c,#5c4f0a);--cur:light-dark(#7cc4ff,#1f5f94);--bad:#d33;--sol:light-dark(#1849a9,#8ab4ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px max(3vw,14px);border-bottom:3px solid var(--rule);background:var(--paper)}
+header h1{font:800 22px/1.1 Archivo;margin:0 auto 0 0;letter-spacing:-.01em}
+select,button,input[type=text],textarea{font:inherit;font-size:16px;color:var(--ink)}
+select,input[type=text]{min-height:44px;padding:6px 10px;border:1.5px solid var(--rule);border-radius:6px;background:var(--paper)}
+button{min-height:44px;padding:6px 14px;border:1.5px solid var(--rule);border-radius:6px;background:var(--paper);cursor:pointer;font-weight:600}
+button.pri{background:var(--ink);color:var(--paper)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--cur);outline-offset:2px}
+main{max-width:1240px;margin:0 auto;padding:18px max(3vw,14px) 40px}
+.play{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:start}
+.title{font:800 clamp(24px,3.4vw,36px)/1.05 Archivo;margin:0 0 4px;text-wrap:balance}
+.meta{color:var(--mute);font-size:14px;margin:0 0 12px}
+.bar{font:700 17px/1.35 "Archivo Narrow",Archivo;background:var(--hl);color:var(--ink);padding:10px 12px;border-radius:6px;margin-bottom:10px;min-height:48px}
+.wrap{position:relative}
+.grid{display:grid;grid-template-columns:repeat(var(--c),minmax(0,1fr));border:2.5px solid var(--rule);background:var(--rule);gap:1px;user-select:none;touch-action:manipulation;max-width:640px}
+.cell{position:relative;aspect-ratio:1;background:var(--paper);display:grid;place-items:center;cursor:pointer;font:600 clamp(13px,3.2vw,24px)/1 Archivo;text-transform:uppercase}
+.cell.b{background:var(--blk);cursor:default}
+.cell .n{position:absolute;top:1px;left:2px;font:500 clamp(7px,1.2vw,10px)/1 Archivo;color:var(--ink)}
+.cell.w{background:var(--hl)}.cell.k{background:var(--cur)}
+.cell.s{color:var(--sol)}.cell.x{color:var(--bad);box-shadow:inset 0 0 0 2px var(--bad)}
+#ki{position:absolute;opacity:0;width:1px;height:1px;font-size:16px;left:0;top:0;border:0;padding:0}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;max-width:640px}
+.note{font-style:italic;color:var(--mute);margin:10px 0 0;max-width:640px}
+.clues{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.clues h3{font:800 15px/1 Archivo;margin:0 0 6px;padding-bottom:6px;border-bottom:2px solid var(--rule)}
+.clues ol{list-style:none;margin:0;padding:0;max-height:70vh;overflow:auto}
+.clues li{display:flex;gap:6px;padding:5px 6px;border-radius:4px;cursor:pointer;font:500 15px/1.35 "Archivo Narrow",Archivo}
+.clues li b{flex:none;width:1.8em;text-align:right}
+.clues li.on{background:var(--hl)}.clues li.alt{background:light-dark(#f1eee2,#2a2a22)}
+.clues li.done{color:var(--mute)}
+.new{max-width:760px}
+.drop{border:2px dashed var(--rule);border-radius:10px;padding:28px 18px;text-align:center;background:var(--paper);cursor:pointer}
+.drop.over{background:var(--hl)}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.thumbs img{height:84px;border:1px solid var(--rule);border-radius:4px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.status{font-size:14px;color:var(--mute);min-height:1.5em}
+.err{color:var(--bad)}
+details{margin-top:22px;border-top:1px solid var(--mute);padding-top:10px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+textarea{width:100%;min-height:200px;font:13px/1.4 ui-monospace,Consolas,monospace;padding:8px;border:1.5px solid var(--rule);border-radius:6px;background:var(--paper)}
+.empty{color:var(--mute);margin-top:30px}
+@media(max-width:900px){.play{grid-template-columns:minmax(0,1fr)}.bar{position:sticky;top:0;z-index:2}.clues ol{max-height:none}}
+@media(max-width:600px){.clues{grid-template-columns:minmax(0,1fr)}header h1{font-size:19px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Crucigrama</h1>
+  <select id="lib" aria-label="Crucigramas guardados"></select>
+  <button id="bnew" class="pri">Nuevo desde imágenes</button>
+</header>
+<main>
+  <section id="vNew" class="new" hidden>
+    <h2 class="title">Nuevo crucigrama</h2>
+    <p class="meta">Sube una o varias capturas (crucigrama, pistas y, si aparece, la caja de soluciones). Claude transcribe la cuadrícula y las pistas.</p>
+    <label class="drop" id="drop" tabindex="0">Arrastra las imágenes aquí o toca para elegirlas<input id="fi" type="file" accept="image/*" multiple hidden></label>
+    <div class="thumbs" id="th"></div>
+    <div class="row"><label for="which">¿Cuál crucigrama?</label><input id="which" type="text" value="Crucifamoso"></div>
+    <div class="row"><button id="bgo" class="pri" disabled>Crear crucigrama</button><button id="bcancel">Cancelar</button></div>
+    <div class="status" id="st"></div>
+    <details id="keybox"><summary>Clave API</summary>
+      <p class="meta">La lectura de imágenes usa tu propia clave de la API de Anthropic (console.anthropic.com → API keys). Se guarda solo en este navegador y se envía únicamente a api.anthropic.com. Costo aproximado: unos centavos por crucigrama.</p>
+      <div class="row"><input id="key" type="password" autocomplete="off" placeholder="sk-ant-…" style="flex:1;min-height:44px;padding:6px 10px;border:1.5px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink);font-size:16px"><button id="bkey">Guardar</button><button id="bkeydel">Borrar</button></div>
+      <div class="status" id="keyst"></div>
+    </details>
+    <details><summary>Pegar JSON a mano</summary>
+      <p class="meta">Formato: {"title","grid":[filas con # y .],"across":[{"n","clue"}],"down":[...],"solution":[filas con letras y #]}</p>
+      <textarea id="paste"></textarea><div class="row"><button id="bpaste">Importar</button></div>
+    </details>
+  </section>
+  <section id="vPlay" hidden>
+    <div class="play">
+      <div>
+        <h2 class="title" id="pt"></h2>
+        <p class="meta" id="pm"></p>
+        <div class="bar" id="bar"></div>
+        <div class="wrap"><div class="grid" id="g"></div><input id="ki" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Escribir letra"></div>
+        <p class="note" id="note" hidden></p>
+        <div class="tools">
+          <button id="bsol">Mostrar solución</button>
+          <button id="baddsol">Añadir solución desde imagen</button>
+          <button id="bclear">Borrar todo</button>
+          <button id="bdel">Eliminar</button>
+          <input id="fsol" type="file" accept="image/*" multiple hidden>
+        </div>
+        <div class="status" id="st2"></div>
+      </div>
+      <div class="clues">
+        <div><h3>Horizontales</h3><ol id="ca"></ol></div>
+        <div><h3>Verticales</h3><ol id="cd"></ol></div>
+      </div>
+    </div>
+    <details><summary>Corregir datos (JSON)</summary>
+      <textarea id="edit"></textarea><div class="row"><button id="bedit">Guardar cambios</button></div>
+    </details>
+  </section>
+  <p class="empty" id="vEmpty" hidden>Aún no hay crucigramas. Toca «Nuevo desde imágenes».</p>
+</main>
+<script>
+{
+const $=s=>document.querySelector(s);
+const KEY='cw.v1';
+let store={p:[],last:null};
+try{store=JSON.parse(localStorage.getItem(KEY))||store}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}};
+let P=null,sel={r:0,c:0,d:'a'},showSol=false,files=[];
+
+/* ---------- model ---------- */
+function norm(o){
+  let grid=(o.grid||[]).map(r=>String(r).toUpperCase());
+  const sol=Array.isArray(o.solution)?o.solution.map(r=>String(r).toUpperCase()):null;
+  if(!grid.length&&sol)grid=sol.map(r=>r.replace(/[^#]/g,'.'));
+  const R=grid.length,C=Math.max(...grid.map(r=>r.length));
+  grid=grid.map(r=>r.padEnd(C,'#').split('').map(ch=>ch==='#'?'#':'.').join(''));
+  const p={id:o.id||String(Date.now()),title:o.title||'Crucigrama',created:o.created||new Date().toLocaleDateString('es-CR'),
+    R,C,grid,numbers:o.numbers||null,across:(o.across||[]).map(x=>({n:+x.n,clue:String(x.clue||'')})),
+    down:(o.down||[]).map(x=>({n:+x.n,clue:String(x.clue||'')})),note:o.note||'',
+    solution:sol?sol.map(r=>r.padEnd(C,'#').slice(0,C)):null,fill:o.fill||grid.map(r=>' '.repeat(C))};
+  return p;
+}
+const white=(r,c)=>r>=0&&c>=0&&r<P.R&&c<P.C&&P.grid[r][c]!=='#';
+function layout(){
+  const calc={num:{},a:{},d:{}};let k=0;
+  for(let r=0;r<P.R;r++)for(let c=0;c<P.C;c++){if(!white(r,c))continue;
+    const sa=!white(r,c-1)&&white(r,c+1),sd=!white(r-1,c)&&white(r+1,c);
+    if(sa||sd){k++;calc.num[r+','+c]=k;if(sa)calc.a[k]=[r,c];if(sd)calc.d[k]=[r,c];}}
+  let best=calc;
+  if(P.numbers&&P.numbers.length){const alt={num:{},a:{},d:{}};
+    for(const [r,c,n] of P.numbers){if(!white(r,c))continue;alt.num[r+','+c]=n;
+      if(white(r,c+1)&&!white(r,c-1))alt.a[n]=[r,c];if(white(r+1,c)&&!white(r-1,c))alt.d[n]=[r,c];}
+    const score=L=>P.across.filter(x=>L.a[x.n]).length+P.down.filter(x=>L.d[x.n]).length;
+    if(score(alt)>score(calc))best=alt;}
+  P.L=best;
+  for(const d of ['a','d'])for(const x of (d==='a'?P.across:P.down)){
+    const s=best[d][x.n];x.cells=[];if(!s)continue;let [r,c]=s;
+    while(white(r,c)){x.cells.push([r,c]);d==='a'?c++:r++;}}
+}
+const letter=(r,c)=>P.fill[r][c]===' '?'':P.fill[r][c];
+function setL(r,c,ch){const row=P.fill[r].split('');row[c]=ch||' ';P.fill[r]=row.join('');save();}
+function wordAt(r,c,d){const out=[];let rr=r,cc=c;
+  while(white(d==='a'?rr:rr-1,d==='a'?cc-1:cc)){d==='a'?cc--:rr--;}
+  while(white(rr,cc)){out.push([rr,cc]);d==='a'?cc++:rr++;}return out;}
+function clueFor(cells,d){if(!cells.length)return null;const [r,c]=cells[0];
+  return (d==='a'?P.across:P.down).find(x=>x.cells&&x.cells.length&&x.cells[0][0]===r&&x.cells[0][1]===c)||null;}
+
+/* ---------- render ---------- */
+function renderLib(){
+  const l=$('#lib');l.innerHTML='';
+  if(!store.p.length){const o=document.createElement('option');o.textContent='— sin crucigramas —';l.append(o);l.disabled=true;return;}
+  l.disabled=false;
+  for(const p of store.p.slice().reverse()){const o=document.createElement('option');o.value=p.id;o.textContent=p.title+' · '+p.created;l.append(o);}
+  if(P)l.value=P.id;
+}
+function show(v){$('#vNew').hidden=v!=='new';$('#vPlay').hidden=v!=='play';$('#vEmpty').hidden=v!=='empty';}
+function open(id){
+  const o=store.p.find(x=>x.id===id);if(!o){show(store.p.length?'play':'empty');return;}
+  P=norm(o);store.p[store.p.indexOf(o)]=P;layout();store.last=id;save();showSol=false;
+  const first=P.across.find(x=>x.cells&&x.cells.length)||P.down.find(x=>x.cells&&x.cells.length);
+  sel=first?{r:first.cells[0][0],c:first.cells[0][1],d:P.across.includes(first)?'a':'d'}:{r:0,c:0,d:'a'};
+  $('#pt').textContent=P.title;
+  $('#pm').textContent=P.R+'×'+P.C+' · '+P.across.length+' horizontales, '+P.down.length+' verticales'+(P.solution?' · con solución':' · sin solución todavía');
+  $('#note').hidden=!P.note;$('#note').textContent=P.note;
+  $('#bsol').disabled=!P.solution;$('#bsol').textContent='Mostrar solución';
+  $('#st2').textContent='';
+  const g=$('#g');g.style.setProperty('--c',P.C);g.innerHTML='';
+  for(let r=0;r<P.R;r++)for(let c=0;c<P.C;c++){const d=document.createElement('div');
+    d.className='cell'+(white(r,c)?'':' b');d.dataset.r=r;d.dataset.c=c;
+    const n=P.L.num[r+','+c];if(n){const s=document.createElement('span');s.className='n';s.textContent=n;d.append(s);}
+    const t=document.createElement('span');t.className='t';d.append(t);g.append(d);}
+  for(const [id,list,d] of [['#ca',P.across,'a'],['#cd',P.down,'d']]){const ol=$(id);ol.innerHTML='';
+    for(const x of list){const li=document.createElement('li');li.dataset.n=x.n;li.dataset.d=d;
+      const b=document.createElement('b');b.textContent=x.n+'.';const s=document.createElement('span');s.textContent=x.clue;
+      li.append(b,s);ol.append(li);}}
+  $('#edit').value=JSON.stringify({title:P.title,grid:P.grid,numbers:P.numbers,across:P.across.map(({n,clue})=>({n,clue})),down:P.down.map(({n,clue})=>({n,clue})),note:P.note,solution:P.solution},null,1);
+  renderLib();show('play');paint();
+}
+function paint(){
+  if(!P)return;const w=wordAt(sel.r,sel.c,sel.d),ws=new Set(w.map(x=>x+''));
+  for(const el of $('#g').children){const r=+el.dataset.r,c=+el.dataset.c;if(!white(r,c))continue;
+    const u=letter(r,c),s=P.solution&&P.solution[r][c]!=='#'?P.solution[r][c]:'';
+    el.classList.toggle('w',ws.has(r+','+c));el.classList.toggle('k',r===sel.r&&c===sel.c);
+    const sh=showSol&&s;el.querySelector('.t').textContent=sh?s:u;
+    el.classList.toggle('s',!!(sh&&!u));el.classList.toggle('x',!!(sh&&u&&u!==s));}
+  const cl=clueFor(w,sel.d),ox=clueFor(wordAt(sel.r,sel.c,sel.d==='a'?'d':'a'),sel.d==='a'?'d':'a');
+  $('#bar').textContent=cl?(cl.n+(sel.d==='a'?' H':' V')+' — '+cl.clue+'  ('+w.length+')'):'(sin pista para esta casilla)';
+  for(const li of document.querySelectorAll('.clues li')){const lst=li.dataset.d==='a'?P.across:P.down,x=lst.find(y=>y.n==li.dataset.n);
+    li.classList.toggle('on',x===cl);li.classList.toggle('alt',!!ox&&x===ox);
+    li.classList.toggle('done',!!(x.cells&&x.cells.length&&x.cells.every(([r,c])=>letter(r,c))));
+    if(x===cl&&!li.matches(':hover'))li.scrollIntoView({block:'nearest'});}
+}
+function focusKi(){$('#ki').focus({preventScroll:true});}
+
+/* ---------- input ---------- */
+function move(dr,dc){let r=sel.r+dr,c=sel.c+dc;while(r>=0&&c>=0&&r<P.R&&c<P.C){if(white(r,c)){sel.r=r;sel.c=c;return true;}r+=dr;c+=dc;}return false;}
+function step(back){const w=wordAt(sel.r,sel.c,sel.d),i=w.findIndex(([r,c])=>r===sel.r&&c===sel.c),j=i+(back?-1:1);
+  if(j>=0&&j<w.length){sel.r=w[j][0];sel.c=w[j][1];}}
+function nextClue(back){const all=[...P.across.map(x=>[x,'a']),...P.down.map(x=>[x,'d'])].filter(([x])=>x.cells&&x.cells.length);
+  const cur=clueFor(wordAt(sel.r,sel.c,sel.d),sel.d);let i=all.findIndex(([x])=>x===cur);i=(i+(back?-1:1)+all.length)%all.length;
+  const [x,d]=all[i];const emp=x.cells.find(([r,c])=>!letter(r,c))||x.cells[0];sel={r:emp[0],c:emp[1],d};}
+function type(ch){
+  ch=ch==='ñ'||ch==='Ñ'?'Ñ':ch.normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase();
+  if(!/^[A-ZÑ]$/.test(ch))return;setL(sel.r,sel.c,ch);step(false);paint();}
+$('#g').addEventListener('click',e=>{const el=e.target.closest('.cell');if(!el||el.classList.contains('b'))return;
+  const r=+el.dataset.r,c=+el.dataset.c;
+  if(r===sel.r&&c===sel.c)sel.d=sel.d==='a'?'d':'a';
+  else{sel.r=r;sel.c=c;if(wordAt(r,c,sel.d).length<2)sel.d=sel.d==='a'?'d':'a';}
+  paint();focusKi();});
+$('#ki').addEventListener('input',e=>{const v=e.target.value;e.target.value='';if(v)type(v.slice(-1));});
+$('#ki').addEventListener('keydown',e=>{
+  const k=e.key;
+  if(k==='Backspace'){e.preventDefault();if(letter(sel.r,sel.c))setL(sel.r,sel.c,'');else{step(true);setL(sel.r,sel.c,'');}paint();}
+  else if(k==='Delete'){e.preventDefault();setL(sel.r,sel.c,'');paint();}
+  else if(k.startsWith('Arrow')){e.preventDefault();const d=k==='ArrowLeft'||k==='ArrowRight'?'a':'d';
+    if(sel.d!==d)sel.d=d;else move(k==='ArrowUp'?-1:k==='ArrowDown'?1:0,k==='ArrowLeft'?-1:k==='ArrowRight'?1:0);paint();}
+  else if(k==='Tab'){e.preventDefault();nextClue(e.shiftKey);paint();}
+  else if(k==='Enter'||k===' '){e.preventDefault();sel.d=sel.d==='a'?'d':'a';paint();}
+  else if(k.length===1&&!e.ctrlKey&&!e.metaKey){e.preventDefault();type(k);}
+});
+document.querySelector('.clues').addEventListener('click',e=>{const li=e.target.closest('li');if(!li)return;
+  const x=(li.dataset.d==='a'?P.across:P.down).find(y=>y.n==li.dataset.n);if(!x||!x.cells.length)return;
+  const emp=x.cells.find(([r,c])=>!letter(r,c))||x.cells[0];sel={r:emp[0],c:emp[1],d:li.dataset.d};paint();focusKi();});
+$('#bsol').onclick=()=>{showSol=!showSol;$('#bsol').textContent=showSol?'Ocultar solución':'Mostrar solución';paint();};
+$('#bclear').onclick=()=>{if($('#bclear').dataset.arm){P.fill=P.grid.map(()=>' '.repeat(P.C));save();paint();delete $('#bclear').dataset.arm;$('#bclear').textContent='Borrar todo';}
+  else{$('#bclear').dataset.arm=1;$('#bclear').textContent='¿Seguro? Toca otra vez';setTimeout(()=>{delete $('#bclear').dataset.arm;$('#bclear').textContent='Borrar todo';},3000);}};
+$('#bdel').onclick=()=>{const b=$('#bdel');if(b.dataset.arm){store.p=store.p.filter(x=>x.id!==P.id);P=null;save();renderLib();
+    const l=store.p[store.p.length-1];l?open(l.id):show('empty');delete b.dataset.arm;b.textContent='Eliminar';}
+  else{b.dataset.arm=1;b.textContent='¿Eliminar? Toca otra vez';setTimeout(()=>{delete b.dataset.arm;b.textContent='Eliminar';},3000);}};
+$('#lib').onchange=e=>open(e.target.value);
+$('#bedit').onclick=()=>{try{const o=JSON.parse($('#edit').value);const keep=P;const np=norm({...o,id:keep.id,created:keep.created,fill:(o.grid&&o.grid.length===keep.R)?keep.fill:null});
+  store.p[store.p.findIndex(x=>x.id===keep.id)]=np;save();open(np.id);$('#st2').textContent='Guardado.';}catch(err){$('#st2').textContent='JSON inválido: '+err.message;}};
+
+/* ---------- extraction ---------- */
+async function shrink(f){try{const bm=await createImageBitmap(f),m=2400,s=Math.min(1,m/Math.max(bm.width,bm.height));
+  const cv=document.createElement('canvas');cv.width=Math.round(bm.width*s);cv.height=Math.round(bm.height*s);
+  cv.getContext('2d').drawImage(bm,0,0,cv.width,cv.height);return await new Promise(r=>cv.toBlob(b=>r(b||f),'image/jpeg',.92));}catch(e){return f;}}
+function parseJSON(t){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('La respuesta no trae JSON');return JSON.parse(t.slice(a,b+1));}
+const b64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(b);});
+async function ask(prompt,imgs,stEl){
+  const key=getKey();if(!key){$('#keybox').open=true;throw new Error('Falta tu clave de la API de Anthropic (sección «Clave API» abajo).');}
+  const blobs=await Promise.all(imgs.map(shrink));
+  const content=[];for(const b of blobs)content.push({type:'image',source:{type:'base64',media_type:b.type||'image/jpeg',data:await b64(b)}});
+  content.push({type:'text',text:prompt});
+  stEl.textContent='Claude está leyendo las imágenes… (puede tardar 1–2 minutos)';
+  const t0=Date.now(),tick=setInterval(()=>{stEl.textContent='Claude está leyendo las imágenes… '+Math.round((Date.now()-t0)/1000)+' s';},1000);
+  try{
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,
+      'anthropic-version':'2026-10-21','anthropic-beta':'server-side-fallback-2026-07-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:'claude-opus-5-5',max_tokens:16000,fallbacks:'default',output_config:{effort:'high'},messages:[{role:'user',content}]})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error('Error de la API ('+r.status+'): '+((j.error&&j.error.message)||r.statusText));
+    if(j.stop_reason==='refusal')throw new Error('Claude rechazó la solicitud.');
+    if(j.stop_reason==='max_tokens')throw new Error('La respuesta quedó incompleta; intenta con menos imágenes.');
+    return parseJSON((j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join(''));
+  }finally{clearInterval(tick);}
+}
+function getKey(){try{return localStorage.getItem('cw.key')||''}catch(e){return ''}}
+const PROMPT=w=>`These images are pages of a Costa Rican Spanish-language newspaper. Find the crossword puzzle${w?` titled "${w}"`:''} and transcribe it exactly.
+Return ONLY one JSON object, no commentary:
+{"title": puzzle name plus date if visible,
+ "grid": array of row strings, all the same length; "#" = black square OR any cell covered by a photo/illustration, "." = white cell,
+ "numbers": [[row,col,n], ...] 0-based, every number printed in the grid,
+ "across": [{"n":number,"clue":text}] from "Horizontales",
+ "down": [{"n":number,"clue":text}] from "Verticales",
+ "note": any extra hint line printed with the puzzle (e.g. a quotation to complete) or "",
+ "solution": array of row strings (uppercase letters, Ñ allowed, "#" for black) ONLY if a solution grid for THIS puzzle is visible (e.g. in a "Soluciones del día" box) and its black-square pattern matches; otherwise null}
+Count rows and columns carefully from the grid lines. Keep clue text verbatim with accents; write blanks as ___. Solution letters carry no accents.`;
+const SOLPROMPT=p=>`These images contain the solution of a Spanish crossword with this black-square pattern (${p.R} rows × ${p.C} cols, "#" black, "." white):
+${p.grid.join('\n')}
+Find the matching solution grid (e.g. in a "Soluciones" box) and transcribe it. Return ONLY JSON: {"solution":[row strings of ${p.C} chars, uppercase letters (Ñ allowed, no accents) and "#"]}. If no matching solution is visible return {"solution":null}.`;
+
+function addFiles(list){for(const f of list)if(f.type.startsWith('image/'))files.push(f);
+  const th=$('#th');th.innerHTML='';for(const f of files){const i=document.createElement('img');i.src=URL.createObjectURL(f);i.alt='captura';th.append(i);}
+  $('#bgo').disabled=!files.length;}
+$('#bnew').onclick=()=>{files=[];addFiles([]);$('#st').textContent='';show('new');};
+$('#bcancel').onclick=()=>{P?show('play'):show(store.p.length?'play':'empty');if(!P&&store.p.length)open(store.p[store.p.length-1].id);};
+$('#fi').onchange=e=>{addFiles(e.target.files);e.target.value='';};
+const dz=$('#drop');
+dz.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#fi').click();}});
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over');});
+dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
+dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');addFiles(e.dataTransfer.files);});
+document.addEventListener('paste',e=>{if($('#vNew').hidden||e.target.id==='paste')return;const fs=[...e.clipboardData.files];if(fs.length)addFiles(fs);});
+function addPuzzle(o){const p=norm(o);store.p.push(p);save();open(p.id);}
+$('#bgo').onclick=async()=>{const st=$('#st');$('#bgo').disabled=true;st.className='status';st.textContent='Enviando imágenes a Claude…';
+  try{const o=await ask(PROMPT($('#which').value.trim()),files,st);if(!o.grid||!o.grid.length)throw new Error('No se encontró la cuadrícula');addPuzzle(o);}
+  catch(err){st.className='status err';st.textContent=err.code==='not_granted'?'Permiso denegado para usar Claude.':(err.message||String(err));}
+  finally{$('#bgo').disabled=!files.length;}};
+$('#bpaste').onclick=()=>{try{addPuzzle(parseJSON($('#paste').value));$('#paste').value='';}catch(err){$('#st').className='status err';$('#st').textContent='JSON inválido: '+err.message;}};
+$('#baddsol').onclick=()=>$('#fsol').click();
+$('#fsol').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;const st=$('#st2');st.className='status';st.textContent='Buscando la solución…';
+  try{const o=await ask(SOLPROMPT(P),fs,st);if(!o.solution)throw new Error('No se encontró una solución que coincida.');
+    const keep=P,raw=store.p.find(x=>x.id===keep.id);raw.solution=o.solution.map(r=>String(r).toUpperCase());save();open(keep.id);$('#st2').textContent='Solución añadida.';}
+  catch(err){st.className='status err';st.textContent=err.message||String(err);}};
+
+renderLib();
+if(store.p.length)open(store.last&&store.p.find(x=>x.id===store.last)?store.last:store.p[store.p.length-1].id);else show('empty');
+$('#key').value=getKey()?'••••••••':'';$('#keyst').textContent=getKey()?'Clave guardada en este navegador.':'Sin clave.';
+$('#bkey').onclick=()=>{const v=$('#key').value.trim();if(!v||v.startsWith('•'))return;try{localStorage.setItem('cw.key',v);}catch(e){}$('#key').value='••••••••';$('#keyst').textContent='Clave guardada en este navegador.';};
+$('#bkeydel').onclick=()=>{try{localStorage.removeItem('cw.key');}catch(e){}$('#key').value='';$('#keyst').textContent='Clave borrada.';};
+}
+</script>
+</body>
+</html>
