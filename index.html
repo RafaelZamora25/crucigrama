@@ -60,6 +60,7 @@ details{margin-top:22px;border-top:1px solid var(--mute);padding-top:10px}
 summary{cursor:pointer;font-weight:600;min-height:32px}
 textarea{width:100%;min-height:200px;font:13px/1.4 ui-monospace,Consolas,monospace;padding:8px;border:1.5px solid var(--rule);border-radius:6px;background:var(--paper)}
 .empty{color:var(--mute);margin-top:30px}
+.din{min-height:44px;padding:6px 10px;border:1.5px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink);font:inherit;font-size:16px}
 .steps{padding-left:1.3em;margin:0 0 12px}.steps li{margin:0 0 10px}
 .solbox{margin-top:12px;padding:12px;border:1.5px solid var(--rule);border-radius:8px;max-width:640px}
 @media(max-width:900px){.play{grid-template-columns:minmax(0,1fr)}.bar{position:sticky;top:0;z-index:2}.clues ol{max-height:none}}
@@ -78,7 +79,8 @@ textarea{width:100%;min-height:200px;font:13px/1.4 ui-monospace,Consolas,monospa
     <p class="meta">Sube capturas ampliadas: la cuadrícula, las pistas y, si aparece, la caja de soluciones.</p>
     <label class="drop" id="drop" tabindex="0">Arrastra las imágenes aquí o toca para elegirlas<input id="fi" type="file" accept="image/*" multiple hidden></label>
     <div class="thumbs" id="th"></div>
-    <div class="row"><label for="which">Crucigrama:</label><input id="which" type="text" value="Crucifamoso"><button id="bgo" class="pri" disabled>Crear con Gemini</button><button id="bcancel">Cancelar</button></div>
+    <div class="row"><label for="which">Crucigrama:</label><input id="which" type="text" value="Crucifamoso"><label for="pdate">Fecha:</label><input id="pdate" type="date" class="din"></div>
+    <div class="row"><button id="bgo" class="pri" disabled>Crear con Gemini</button><button id="bcancel">Cancelar</button></div>
     <div class="status" id="st"></div>
     <details id="keybox"><summary>Clave de Gemini</summary>
       <p class="meta">Créala gratis en aistudio.google.com/apikey. Se guarda solo en este navegador y se envía únicamente a Google.</p>
@@ -109,6 +111,7 @@ textarea{width:100%;min-height:200px;font:13px/1.4 ui-monospace,Consolas,monospa
           <button id="baddsol">Añadir solución</button>
           <button id="bclear">Borrar todo</button>
           <button id="bdel">Eliminar</button>
+          <label class="row" style="margin:0;gap:6px">Fecha <input id="pdate2" type="date" class="din"></label>
           <input id="fsol" type="file" accept="image/*" multiple hidden>
         </div>
         <div class="status" id="st2"></div>
@@ -139,6 +142,12 @@ try{store=JSON.parse(localStorage.getItem(KEY))||store}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}};
 let P=null,sel={r:0,c:0,d:'a'},showSol=false,files=[];
 
+/* ---------- dates (local, YYYY-MM-DD) ---------- */
+const pad=n=>String(n).padStart(2,'0');
+function todayISO(){const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function fmtDate(iso){const [y,m,d]=iso.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('es-CR',{day:'numeric',month:'short',year:'numeric'});}
+function parseCreated(s){const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s||'');return m?m[3]+'-'+pad(m[2])+'-'+pad(m[1]):null;}
+
 /* ---------- model ---------- */
 function norm(o){
   let grid=(o.grid||[]).map(r=>String(r).toUpperCase());
@@ -146,7 +155,8 @@ function norm(o){
   if(!grid.length&&sol)grid=sol.map(r=>r.replace(/[^#]/g,'.'));
   const R=grid.length,C=Math.max(...grid.map(r=>r.length));
   grid=grid.map(r=>r.padEnd(C,'#').split('').map(ch=>ch==='#'?'#':'.').join(''));
-  const p={id:o.id||String(Date.now()),title:o.title||'Crucigrama',created:o.created||new Date().toLocaleDateString('es-CR'),
+  const date=/^\d{4}-\d{2}-\d{2}$/.test(o.date||'')?o.date:(parseCreated(o.created)||todayISO());
+  const p={id:o.id||String(Date.now()),title:o.title||'Crucigrama',date,created:fmtDate(date),
     R,C,grid,numbers:o.numbers||null,across:(o.across||[]).map(x=>({n:+x.n,clue:String(x.clue||'')})),
     down:(o.down||[]).map(x=>({n:+x.n,clue:String(x.clue||'')})),note:o.note||'',
     solution:sol?sol.map(r=>r.padEnd(C,'#').slice(0,C)):null,fill:o.fill||grid.map(r=>' '.repeat(C))};
@@ -182,7 +192,8 @@ function renderLib(){
   const l=$('#lib');l.innerHTML='';
   if(!store.p.length){const o=document.createElement('option');o.textContent='— sin crucigramas —';l.append(o);l.disabled=true;return;}
   l.disabled=false;
-  for(const p of store.p.slice().reverse()){const o=document.createElement('option');o.value=p.id;o.textContent=p.title+' · '+p.created;l.append(o);}
+  const sorted=store.p.map((p,i)=>[p,i]).sort((a,b)=>(b[0].date||'').localeCompare(a[0].date||'')||b[1]-a[1]).map(x=>x[0]);
+  for(const p of sorted){const o=document.createElement('option');o.value=p.id;o.textContent=p.title+' · '+p.created;l.append(o);}
   if(P)l.value=P.id;
 }
 function show(v){$('#vNew').hidden=v!=='new';$('#vPlay').hidden=v!=='play';$('#vEmpty').hidden=v!=='empty';}
@@ -195,7 +206,7 @@ function open(id){
   $('#pm').textContent=P.R+'×'+P.C+' · '+P.across.length+' horizontales, '+P.down.length+' verticales'+(P.solution?' · con solución':' · sin solución todavía');
   $('#note').hidden=!P.note;$('#note').textContent=P.note;
   $('#bsol').disabled=!P.solution;$('#bsol').textContent='Mostrar solución';
-  $('#st2').textContent='';$('#soldet').hidden=true;
+  $('#st2').textContent='';$('#soldet').hidden=true;$('#pdate2').value=P.date;
   const g=$('#g');g.style.setProperty('--c',P.C);g.innerHTML='';
   for(let r=0;r<P.R;r++)for(let c=0;c<P.C;c++){const d=document.createElement('div');
     d.className='cell'+(white(r,c)?'':' b');d.dataset.r=r;d.dataset.c=c;
@@ -260,7 +271,8 @@ $('#bdel').onclick=()=>{const b=$('#bdel');if(b.dataset.arm){store.p=store.p.fil
     const l=store.p[store.p.length-1];l?open(l.id):show('empty');delete b.dataset.arm;b.textContent='Eliminar';}
   else{b.dataset.arm=1;b.textContent='¿Eliminar? Toca otra vez';setTimeout(()=>{delete b.dataset.arm;b.textContent='Eliminar';},3000);}};
 $('#lib').onchange=e=>open(e.target.value);
-$('#bedit').onclick=()=>{try{const o=JSON.parse($('#edit').value);const keep=P;const np=norm({...o,id:keep.id,created:keep.created,fill:(o.grid&&o.grid.length===keep.R)?keep.fill:null});
+$('#pdate2').onchange=e=>{const v=e.target.value;if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return;P.date=v;P.created=fmtDate(v);save();renderLib();$('#st2').className='status';$('#st2').textContent='Fecha cambiada a '+P.created+'.';};
+$('#bedit').onclick=()=>{try{const o=JSON.parse($('#edit').value);const keep=P;const np=norm({...o,id:keep.id,date:keep.date,fill:(o.grid&&o.grid.length===keep.R)?keep.fill:null});
   store.p[store.p.findIndex(x=>x.id===keep.id)]=np;save();open(np.id);$('#st2').textContent='Guardado.';}catch(err){$('#st2').textContent='JSON inválido: '+err.message;}};
 
 /* ---------- extraction ---------- */
@@ -311,7 +323,7 @@ Find the matching solution grid (e.g. in a "Soluciones" box) and transcribe it. 
 function addFiles(list){for(const f of list)if(f.type.startsWith('image/'))files.push(f);
   const th=$('#th');th.innerHTML='';for(const f of files){const i=document.createElement('img');i.src=URL.createObjectURL(f);i.alt='captura';th.append(i);}
   $('#bgo').disabled=!files.length;}
-$('#bnew').onclick=()=>{files=[];addFiles([]);$('#st').textContent='';show('new');};
+$('#bnew').onclick=()=>{files=[];addFiles([]);$('#st').textContent='';$('#pdate').value=todayISO();show('new');};
 $('#bcancel').onclick=()=>{P?show('play'):show(store.p.length?'play':'empty');if(!P&&store.p.length)open(store.p[store.p.length-1].id);};
 $('#fi').onchange=e=>{addFiles(e.target.files);e.target.value='';};
 const dz=$('#drop');
@@ -320,7 +332,7 @@ dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('over');}
 dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
 dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');addFiles(e.dataTransfer.files);});
 document.addEventListener('paste',e=>{if($('#vNew').hidden||e.target.id==='paste')return;const fs=[...e.clipboardData.files];if(fs.length)addFiles(fs);});
-function addPuzzle(o){const p=norm(o);store.p.push(p);save();open(p.id);}
+function addPuzzle(o){const d=$('#pdate').value;const p=norm({...o,date:/^\d{4}-\d{2}-\d{2}$/.test(d)?d:todayISO()});store.p.push(p);save();open(p.id);}
 /* Compare the grid's own numbering with the printed clue numbers; returns a list of problems ('' if consistent). */
 function checkGrid(o){
   const g=(o.grid||[]).map(r=>String(r)),R=g.length,C=Math.max(0,...g.map(r=>r.length));
