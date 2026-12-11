@@ -75,23 +75,25 @@ textarea{width:100%;min-height:200px;font:13px/1.4 ui-monospace,Consolas,monospa
 <main>
   <section id="vNew" class="new" hidden>
     <h2 class="title">Nuevo crucigrama</h2>
+    <p class="meta">Sube capturas ampliadas: la cuadrícula, las pistas y, si aparece, la caja de soluciones.</p>
+    <label class="drop" id="drop" tabindex="0">Arrastra las imágenes aquí o toca para elegirlas<input id="fi" type="file" accept="image/*" multiple hidden></label>
+    <div class="thumbs" id="th"></div>
+    <div class="row"><label for="which">Crucigrama:</label><input id="which" type="text" value="Crucifamoso"><button id="bgo" class="pri" disabled>Crear con Gemini</button><button id="bcancel">Cancelar</button></div>
+    <div class="status" id="st"></div>
+    <details id="keybox"><summary>Clave de Gemini</summary>
+      <p class="meta">Créala gratis en aistudio.google.com/apikey. Se guarda solo en este navegador y se envía únicamente a Google.</p>
+      <div class="row"><input id="key" type="password" autocomplete="off" placeholder="Pega tu clave aquí" style="flex:1;min-height:44px;padding:6px 10px;border:1.5px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink);font-size:16px"><button id="bkey">Guardar</button><button id="bkeydel">Borrar</button></div>
+      <div class="row"><label for="model">Modelo:</label><input id="model" type="text" value="gemini-flash-latest"></div>
+      <div class="status" id="keyst"></div>
+    </details>
+    <details><summary>Alternativa sin clave: copiar y pegar con la app de Claude</summary>
     <ol class="steps">
-      <li><b>Copia las instrucciones.</b> <span class="row" style="display:inline-flex;margin:6px 0"><label for="which">Crucigrama:</label><input id="which" type="text" value="Crucifamoso"><button id="bcopy" class="pri">Copiar instrucciones</button></span><span class="status" id="cst"></span></li>
+      <li><b>Copia las instrucciones.</b> <button id="bcopy">Copiar instrucciones</button> <span class="status" id="cst"></span></li>
       <li><b>En la app de Claude,</b> abre un chat nuevo, pega las instrucciones y adjunta las capturas (cuadrícula, pistas y, si aparece, la caja de soluciones). Envía.</li>
       <li><b>Copia la respuesta completa de Claude</b> y pégala aquí:</li>
     </ol>
     <textarea id="paste" placeholder="Pega aquí la respuesta de Claude…" style="min-height:140px"></textarea>
-    <div class="row"><button id="bpaste" class="pri">Crear crucigrama</button><button id="bcancel">Cancelar</button></div>
-    <div class="status" id="st"></div>
-    <details><summary>Opcional: leer las imágenes aquí mismo con una clave API (de pago)</summary>
-    <label class="drop" id="drop" tabindex="0">Arrastra las imágenes aquí o toca para elegirlas<input id="fi" type="file" accept="image/*" multiple hidden></label>
-    <div class="thumbs" id="th"></div>
-    <div class="row"><button id="bgo" disabled>Leer con la API</button></div>
-    </details>
-    <details id="keybox"><summary>Clave API (opcional)</summary>
-      <p class="meta">La lectura de imágenes usa tu propia clave de la API de Anthropic (console.anthropic.com → API keys). Se guarda solo en este navegador y se envía únicamente a api.anthropic.com. Costo aproximado: unos centavos por crucigrama.</p>
-      <div class="row"><input id="key" type="password" autocomplete="off" placeholder="sk-ant-…" style="flex:1;min-height:44px;padding:6px 10px;border:1.5px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--ink);font-size:16px"><button id="bkey">Guardar</button><button id="bkeydel">Borrar</button></div>
-      <div class="status" id="keyst"></div>
+    <div class="row"><button id="bpaste" class="pri">Crear con la respuesta pegada</button></div>
     </details>
   </section>
   <section id="vPlay" hidden>
@@ -112,7 +114,7 @@ textarea{width:100%;min-height:200px;font:13px/1.4 ui-monospace,Consolas,monospa
         <div class="status" id="st2"></div>
         <div id="soldet" class="solbox" hidden>
           <p class="meta" style="margin:0 0 8px">1. Copia las instrucciones. 2. En la app de Claude, pégalas y adjunta la captura de «Soluciones». 3. Pega aquí la respuesta.</p>
-          <div class="row"><button id="bcopysol" class="pri">Copiar instrucciones</button><button id="bsolimg" hidden>Leer imagen con la API</button></div>
+          <div class="row"><button id="bsolimg" class="pri" hidden>Leer captura con Gemini</button><button id="bcopysol">Copiar instrucciones</button></div>
           <textarea id="solpaste" placeholder="Pega aquí la respuesta de Claude…" style="min-height:90px"></textarea>
           <div class="row"><button id="bsolsave" class="pri">Guardar solución</button></div>
         </div>
@@ -268,24 +270,30 @@ async function shrink(f){try{const bm=await createImageBitmap(f),m=2400,s=Math.m
 function parseJSON(t){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw new Error('La respuesta no trae JSON');return JSON.parse(t.slice(a,b+1));}
 const b64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(b);});
 async function ask(prompt,imgs,stEl){
-  const key=getKey();if(!key){$('#keybox').open=true;throw new Error('Falta tu clave de la API de Anthropic (sección «Clave API» abajo).');}
+  const key=getKey();if(!key){$('#keybox').open=true;throw new Error('Falta tu clave de Gemini (sección «Clave de Gemini»).');}
   const blobs=await Promise.all(imgs.map(shrink));
-  const content=[];for(const b of blobs)content.push({type:'image',source:{type:'base64',media_type:b.type||'image/jpeg',data:await b64(b)}});
-  content.push({type:'text',text:prompt});
-  stEl.textContent='Claude está leyendo las imágenes… (puede tardar 1–2 minutos)';
-  const t0=Date.now(),tick=setInterval(()=>{stEl.textContent='Claude está leyendo las imágenes… '+Math.round((Date.now()-t0)/1000)+' s';},1000);
+  const parts=[];for(const b of blobs)parts.push({inline_data:{mime_type:b.type||'image/jpeg',data:await b64(b)}});
+  parts.push({text:prompt});
+  const t0=Date.now(),msg=()=>{stEl.textContent='Gemini está leyendo las imágenes… '+Math.round((Date.now()-t0)/1000)+' s (puede tardar unos minutos)';};msg();
+  const tick=setInterval(msg,1000);
   try{
-    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,
-      'anthropic-version':'2026-10-21','anthropic-beta':'server-side-fallback-2026-07-01','anthropic-dangerous-direct-browser-access':'true'},
-      body:JSON.stringify({model:'claude-opus-5-5',max_tokens:16000,fallbacks:'default',output_config:{effort:'high'},messages:[{role:'user',content}]})});
+    const model=encodeURIComponent(getModel());
+    const req={method:'POST',headers:{'content-type':'application/json','x-goog-api-key':key},
+      body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json'}})};
+    const url='https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent';
+    let r=await fetch(url,req);
+    for(let i=0;i<2&&(r.status===503||r.status===500);i++){await new Promise(ok=>setTimeout(ok,8000));r=await fetch(url,req);}
+    if(r.status===503)throw new Error('Gemini está saturado en este momento (503). Intenta de nuevo en unos minutos.');
+    if(r.status===429)throw new Error('Se alcanzó el límite gratuito de Gemini por ahora (429). Intenta más tarde o usa la alternativa de copiar y pegar.');
     const j=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error('Error de la API ('+r.status+'): '+((j.error&&j.error.message)||r.statusText));
-    if(j.stop_reason==='refusal')throw new Error('Claude rechazó la solicitud.');
-    if(j.stop_reason==='max_tokens')throw new Error('La respuesta quedó incompleta; intenta con menos imágenes.');
-    return parseJSON((j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join(''));
+    if(!r.ok)throw new Error('Error de Gemini ('+r.status+'): '+((j.error&&j.error.message)||r.statusText));
+    const c=(j.candidates||[])[0];
+    if(!c||!c.content)throw new Error('Gemini no devolvió respuesta'+(c&&c.finishReason?' ('+c.finishReason+')':'')+'.');
+    return parseJSON((c.content.parts||[]).filter(p=>p.text&&!p.thought).map(p=>p.text).join(''));
   }finally{clearInterval(tick);}
 }
-function getKey(){try{return localStorage.getItem('cw.key')||''}catch(e){return ''}}
+function getKey(){try{return localStorage.getItem('cw.gkey')||''}catch(e){return ''}}
+function getModel(){try{return localStorage.getItem('cw.gmodel')||'gemini-flash-latest'}catch(e){return 'gemini-flash-latest'}}
 const PROMPT=w=>`These images are pages of a Costa Rican Spanish-language newspaper. Find the crossword puzzle${w?` titled "${w}"`:''} and transcribe it exactly.
 Return ONLY one JSON object, no commentary:
 {"title": puzzle name plus date if visible,
@@ -313,11 +321,34 @@ dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
 dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');addFiles(e.dataTransfer.files);});
 document.addEventListener('paste',e=>{if($('#vNew').hidden||e.target.id==='paste')return;const fs=[...e.clipboardData.files];if(fs.length)addFiles(fs);});
 function addPuzzle(o){const p=norm(o);store.p.push(p);save();open(p.id);}
-$('#bgo').onclick=async()=>{const st=$('#st');$('#bgo').disabled=true;st.className='status';st.textContent='Enviando imágenes a Claude…';
-  try{const o=await ask(PROMPT($('#which').value.trim()),files,st);if(!o.grid||!o.grid.length)throw new Error('No se encontró la cuadrícula');addPuzzle(o);}
+/* Compare the grid's own numbering with the printed clue numbers; returns a list of problems ('' if consistent). */
+function checkGrid(o){
+  const g=(o.grid||[]).map(r=>String(r)),R=g.length,C=Math.max(0,...g.map(r=>r.length));
+  const w=(r,c)=>r>=0&&c>=0&&r<R&&c<C&&(g[r][c]||'#')!=='#';const A=new Set(),D=new Set();let k=0;
+  for(let r=0;r<R;r++)for(let c=0;c<C;c++){if(!w(r,c))continue;const sa=!w(r,c-1)&&w(r,c+1),sd=!w(r-1,c)&&w(r+1,c);
+    if(sa||sd){k++;if(sa)A.add(k);if(sd)D.add(k);}}
+  const ca=new Set((o.across||[]).map(x=>+x.n)),cd=new Set((o.down||[]).map(x=>+x.n)),out=[];
+  const diff=(s,t)=>[...s].filter(x=>!t.has(x));
+  const a1=diff(ca,A),a2=diff(A,ca),d1=diff(cd,D),d2=diff(D,cd);
+  if(a1.length)out.push('across clues '+a1.join(', ')+' have no matching start in the grid');
+  if(a2.length)out.push('the grid creates across words numbered '+a2.join(', ')+' that have no clue');
+  if(d1.length)out.push('down clues '+d1.join(', ')+' have no matching start in the grid');
+  if(d2.length)out.push('the grid creates down words numbered '+d2.join(', ')+' that have no clue');
+  return out.join('; ');
+}
+const score=o=>checkGrid(o).split(/\d+/).length;
+$('#bgo').onclick=async()=>{const st=$('#st');$('#bgo').disabled=true;st.className='status';st.textContent='Enviando imágenes a Gemini…';
+  try{const base=PROMPT($('#which').value.trim());let o=await ask(base,files,st);if(!o.grid||!o.grid.length)throw new Error('No se encontró la cuadrícula');
+    const prob=checkGrid(o);
+    if(prob){st.textContent='La cuadrícula no cuadra con la numeración; pidiendo a Gemini que la revise…';
+      try{const o2=await ask(base+`\n\nA first attempt returned this grid:\n${o.grid.join('\n')}\nIt does not match the numbers printed in the grid: ${prob}. Numbers are assigned left-to-right, top-to-bottom to every white square that starts an across or down word of 2+ letters. Re-examine the black squares row by row and return the full corrected JSON.`,files,st);
+        if(o2.grid&&o2.grid.length&&score(o2)<=score(o))o=o2;}catch(e){}}
+    addPuzzle(o);
+    const left=checkGrid(o);if(left){$('#st2').className='status err';$('#st2').textContent='Aviso: algunas casillas negras pueden estar mal ('+left+'). Revisa con la foto y corrige en «Corregir datos».';}}
   catch(err){st.className='status err';st.textContent=err.code==='not_granted'?'Permiso denegado para usar Claude.':(err.message||String(err));}
   finally{$('#bgo').disabled=!files.length;}};
-$('#bpaste').onclick=()=>{try{addPuzzle(parseJSON($('#paste').value));$('#paste').value='';}catch(err){$('#st').className='status err';$('#st').textContent='JSON inválido: '+err.message;}};
+$('#bpaste').onclick=()=>{try{const o=parseJSON($('#paste').value);addPuzzle(o);$('#paste').value='';
+  const left=checkGrid(o);if(left){$('#st2').className='status err';$('#st2').textContent='Aviso: algunas casillas negras pueden estar mal ('+left+'). Revisa con la foto y corrige en «Corregir datos».';}}catch(err){$('#st').className='status err';$('#st').textContent='JSON inválido: '+err.message;}};
 async function copyText(t,el){let ok=false;try{await navigator.clipboard.writeText(t);ok=true;}catch(e){}
   if(!ok){const ta=document.createElement('textarea');ta.value=t;document.body.append(ta);ta.select();try{ok=document.execCommand('copy');}catch(e){}ta.remove();}
   el.className='status'+(ok?'':' err');el.textContent=ok?'Copiado. Ahora pégalo en la app de Claude junto con las capturas.':'No se pudo copiar automáticamente.';}
@@ -336,8 +367,11 @@ $('#fsol').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(
 renderLib();
 if(store.p.length)open(store.last&&store.p.find(x=>x.id===store.last)?store.last:store.p[store.p.length-1].id);else show('empty');
 $('#key').value=getKey()?'••••••••':'';$('#keyst').textContent=getKey()?'Clave guardada en este navegador.':'Sin clave.';
-$('#bkey').onclick=()=>{const v=$('#key').value.trim();if(!v||v.startsWith('•'))return;try{localStorage.setItem('cw.key',v);}catch(e){}$('#key').value='••••••••';$('#keyst').textContent='Clave guardada en este navegador.';};
-$('#bkeydel').onclick=()=>{try{localStorage.removeItem('cw.key');}catch(e){}$('#key').value='';$('#keyst').textContent='Clave borrada.';};
+$('#bkey').onclick=()=>{const v=$('#key').value.trim();if(!v||v.startsWith('•'))return;try{localStorage.setItem('cw.gkey',v);}catch(e){}$('#key').value='••••••••';$('#keyst').textContent='Clave guardada en este navegador.';};
+$('#bkeydel').onclick=()=>{try{localStorage.removeItem('cw.gkey');}catch(e){}$('#key').value='';$('#keyst').textContent='Clave borrada.';};
+$('#model').value=getModel();
+$('#model').onchange=()=>{const v=$('#model').value.trim()||'gemini-flash-latest';$('#model').value=v;try{localStorage.setItem('cw.gmodel',v);}catch(e){}};
+if(!getKey())$('#keybox').open=true;
 }
 </script>
 </body>
